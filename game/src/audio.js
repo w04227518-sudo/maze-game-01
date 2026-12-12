@@ -1,0 +1,44 @@
+// Tiny WebAudio chimes, synthesised on the spot: no sound files to load,
+// so the game stays fully offline.
+
+let context = null;
+let muted = false;
+
+export function setMuted(value) { muted = value; }
+export function isMuted() { return muted; }
+
+function ensureContext() {
+  if (!context) {
+    const AudioCtor = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtor) return null;
+    context = new AudioCtor();
+  }
+  if (context.state === 'suspended') context.resume();
+  return context;
+}
+
+function tone(freq, startOffset, length, type = 'sine', gain = 0.12) {
+  const ctx = ensureContext();
+  if (!ctx || muted) return;
+  const osc = ctx.createOscillator();
+  const amp = ctx.createGain();
+  const start = ctx.currentTime + startOffset;
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, start);
+  amp.gain.setValueAtTime(gain, start);
+  amp.gain.exponentialRampToValueAtTime(0.0001, start + length);
+  osc.connect(amp).connect(ctx.destination);
+  osc.start(start);
+  osc.stop(start + length + 0.02);
+}
+
+export const sounds = {
+  step() { tone(220, 0, 0.05, 'triangle', 0.03); },
+  bump() { tone(110, 0, 0.09, 'square', 0.05); },
+  seed(count) { [523, 659, 784].slice(0, count + 1).forEach((f, i) => tone(f, i * 0.07, 0.22)); },
+  thorn() { tone(160, 0, 0.18, 'sawtooth', 0.08); tone(120, 0.08, 0.2, 'sawtooth', 0.07); },
+  spring() { tone(392, 0, 0.12, 'sine', 0.1); tone(587, 0.09, 0.18, 'sine', 0.1); },
+  gateOpen() { [392, 523, 659, 784].forEach((f, i) => tone(f, i * 0.09, 0.3)); },
+  depthClear() { [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.11, 0.35)); },
+  victory() { [523, 659, 784, 1047, 784, 1047, 1319].forEach((f, i) => tone(f, i * 0.13, 0.4)); },
+};
