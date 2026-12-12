@@ -3,7 +3,9 @@
 
 import { openNeighbours } from './maze-generator.js';
 
-export function findPath(maze, from, to) {
+// `blocked` is an optional Set of "x,y" cells to route around (springs,
+// so click-to-walk does not fling the gardener back and forth forever).
+export function findPath(maze, from, to, blocked = null) {
   const startKey = `${from.x},${from.y}`;
   const goalKey = `${to.x},${to.y}`;
   if (startKey === goalKey) return [];
@@ -14,6 +16,7 @@ export function findPath(maze, from, to) {
     for (const { cell: next } of openNeighbours(maze, cell)) {
       const key = `${next.x},${next.y}`;
       if (cameFrom.has(key)) continue;
+      if (blocked && blocked.has(key) && key !== goalKey) continue;
       cameFrom.set(key, `${cell.x},${cell.y}`);
       if (key === goalKey) {
         const path = [];
