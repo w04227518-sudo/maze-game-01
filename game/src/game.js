@@ -1,9 +1,12 @@
 // Brassroot Labyrinth — game state, rules and input.
 // Gather the sun-seeds (and the brass key, where one is hidden) to unbar
 // the exit arch, dodge thorn patches (+5s) and patrolling clockwork
-// sentries (caught = back to the start, +10s), ride the springs, sip dew
-// drops for bonus points, and escape all four depths with as many stars
-// as you can earn.
+// sentries (caught = back to the start, +10s; stray close and they give
+// chase), ride the springs, crack open treasure chests for boons (aegis
+// shield, swift boots, chrono charm), dash with SHIFT, sip dew drops for
+// bonus points, earn achievements, and escape all five depths — the last
+// is the Gearheart, watched by three sentries — with as many stars as
+// you can earn.
 
 import { generateMaze, placeFeatures, DIRS } from './maze-generator.js';
 import { findPath, parSteps } from './pathfinder.js';
@@ -13,16 +16,36 @@ import { sounds, setMuted, isMuted } from './audio.js';
 const LEVELS = [
   { name: 'The Hedge Rows', tagline: 'Depth 1 · learn the garden’s ways',
     cols: 13, rows: 9, seeds: 3, thorns: 4, springs: 1, dew: 6, guards: 0,
-    key: false, theme: 'dawn' },
+    chests: 1, key: false, theme: 'dawn' },
   { name: 'The Gear Beds', tagline: 'Depth 2 · a sentry walks these rows',
     cols: 17, rows: 11, seeds: 3, thorns: 7, springs: 2, dew: 8, guards: 1,
-    key: true, theme: 'dusk' },
+    chests: 1, key: true, theme: 'dusk' },
   { name: 'The Misty Conservatory', tagline: 'Depth 3 · key, mist and thorns',
     cols: 19, rows: 12, seeds: 4, thorns: 9, springs: 2, dew: 10, guards: 1,
-    key: true, theme: 'mist' },
+    chests: 2, key: true, theme: 'mist' },
   { name: 'The Brassroot Heart', tagline: 'Depth 4 · two sentries, no mercy',
     cols: 21, rows: 13, seeds: 4, thorns: 11, springs: 2, dew: 12, guards: 2,
-    key: true, theme: 'night' },
+    chests: 2, key: true, theme: 'night' },
+  { name: 'The Gearheart', tagline: 'Depth 5 · three sentries guard the core',
+    cols: 23, rows: 14, seeds: 5, thorns: 13, springs: 2, dew: 14, guards: 3,
+    chests: 2, key: true, theme: 'gearheart' },
+];
+
+export const BOONS = {
+  shield: { icon: '🛡', label: 'Aegis Shield', blurb: 'blocks one sentry catch' },
+  boots: { icon: '🥾', label: 'Swift Boots', blurb: 'move 45% faster this depth' },
+  chrono: { icon: '⏳', label: 'Chrono Charm', blurb: 'rewinds the clock 15s' },
+};
+
+export const ACHIEVEMENTS = [
+  { id: 'first-seed', icon: '☀', name: 'First Light', desc: 'gather a sun-seed' },
+  { id: 'treasure', icon: '🧰', name: 'Treasure Hunter', desc: 'open a chest' },
+  { id: 'dew10', icon: '💧', name: 'Dew Sipper', desc: 'sip 10 dew drops' },
+  { id: 'ghost', icon: '👻', name: 'Ghost Gardener', desc: 'clear a depth uncaught' },
+  { id: 'swift', icon: '⚡', name: 'Swift Escape', desc: 'clear a depth under 60s' },
+  { id: 'dasher', icon: '💨', name: 'Wind Runner', desc: 'dash 5 times' },
+  { id: 'full-bloom', icon: '🌻', name: 'Full Bloom', desc: 'earn ★★★ on a depth' },
+  { id: 'heartbreaker', icon: '⚙', name: 'Heartbreaker', desc: 'escape the Gearheart' },
 ];
 
 export const DIFFICULTIES = {
@@ -57,6 +80,15 @@ const state = {
   explored: new Set(),
   seedsCollected: new Set(),
   dewCollected: new Set(),
+  chestsOpened: new Set(),
+  boons: [],
+  dashUntil: 0,
+  dashReadyAt: 0,
+  floaters: [],
+  toast: null,
+  confetti: [],
+  achievements: new Set(),
+  bannerUntil: 0,
   hasKey: false,
   steps: 0,
   par: 0,
@@ -79,7 +111,7 @@ const state = {
   fadeStart: 0,
   depthStars: [],
   lastStars: 0,
-  stats: { thorns: 0, hints: 0, caught: 0, dew: 0 },
+  stats: { thorns: 0, hints: 0, caught: 0, dew: 0, chests: 0, dashes: 0 },
   depthStats: { thorns: 0, caught: 0 },
 };
 
@@ -98,6 +130,37 @@ function burst(cell, color, count = 14) {
     state.particles.push({
       x: cell.x, y: cell.y, color, life: 1,
       vx: Math.cos(angle), vy: Math.sin(angle) * 0.7,
+    });
+  }
+}
+
+// Floating score text that rises off the cell where points were earned.
+function floater(cell, text, color = '#ffd968') {
+  state.floaters.push({ x: cell.x, y: cell.y, text, color, born: performance.now() });
+}
+
+function award(id, now) {
+  if (state.achievements.has(id)) return;
+  const found = ACHIEVEMENTS.find((a) => a.id === id);
+  if (!found) return;
+  state.achievements.add(id);
+  state.toast = { ...found, born: now };
+  sounds.achievement();
+}
+
+// Screen-space confetti rain for depth clears and the final escape.
+function confettiBurst(count = 130) {
+  const colors = ['#ffd968', '#57a87c', '#e87ba3', '#57d7e8', '#f3e9cf', '#d9a441'];
+  for (let i = 0; i < count; i++) {
+    state.confetti.push({
+      x: Math.random() * 1280,
+      y: -30 - Math.random() * 260,
+      vx: (Math.random() - 0.5) * 60,
+      vy: 130 + Math.random() * 170,
+      size: 5 + Math.random() * 7,
+      angle: Math.random() * Math.PI,
+      spin: (Math.random() - 0.5) * 9,
+      color: colors[i % colors.length],
     });
   }
 }
@@ -144,6 +207,10 @@ function loadDepth(depth) {
   state.explored = new Set();
   state.seedsCollected = new Set();
   state.dewCollected = new Set();
+  state.chestsOpened = new Set();
+  state.boons = state.boons.filter((b) => b === 'shield');
+  state.floaters = [];
+  state.bannerUntil = performance.now() + 1900;
   state.hasKey = false;
   state.steps = 0;
   state.timerSec = 0;
@@ -162,7 +229,11 @@ function startRun() {
   state.totalTimerSec = 0;
   state.depthStars = [];
   state.newBest = false;
-  state.stats = { thorns: 0, hints: 0, caught: 0, dew: 0 };
+  state.boons = [];
+  state.achievements = new Set();
+  state.toast = null;
+  state.confetti = [];
+  state.stats = { thorns: 0, hints: 0, caught: 0, dew: 0, chests: 0, dashes: 0 };
   loadDepth(0);
   state.mode = 'playing';
   say('Gather 3 sun-seeds to unbar the exit!', performance.now());
@@ -203,6 +274,17 @@ function checkCaught(now) {
   const hit = state.guards.some(
     (g) => g.x === state.player.x && g.y === state.player.y);
   if (!hit) return;
+  // An aegis shield from a chest shatters instead of the gardener.
+  const shieldAt = state.boons.indexOf('shield');
+  if (shieldAt >= 0) {
+    state.boons.splice(shieldAt, 1);
+    burst(state.player, '#9fe8ff', 26);
+    floater(state.player, '🛡 SHIELD!', '#9fe8ff');
+    sounds.shieldBlock();
+    state.invulnUntil = now + 2500;
+    say('🛡 The aegis shield shatters — you slip away!', now, 3200);
+    return;
+  }
   state.stats.caught += 1;
   state.depthStats.caught += 1;
   state.timerSec += 10;
@@ -246,6 +328,8 @@ function arrive(now) {
     state.seedsCollected.add(here);
     state.score += 250;
     burst(state.player, '#ffd968');
+    floater(state.player, '+250 ☀');
+    award('first-seed', now);
     sounds.seed(state.seedsCollected.size);
     if (gateOpen()) {
       say('☀ The exit arch swings open — run for the ★!', now, 3400);
@@ -264,6 +348,7 @@ function arrive(now) {
     state.hasKey = true;
     state.score += 300;
     burst(state.player, '#e8b64c', 22);
+    floater(state.player, '+300 🗝');
     sounds.key();
     if (gateOpen()) {
       say('🗝 Brass key! The exit arch swings open — run!', now, 3400);
@@ -279,7 +364,37 @@ function arrive(now) {
     state.stats.dew += 1;
     state.score += 25;
     burst(state.player, '#9fe8ff', 7);
+    floater(state.player, '+25', '#9fe8ff');
+    if (state.stats.dew >= 10) award('dew10', now);
     sounds.dew();
+  }
+
+  // Treasure chests: +150 and a boon rolled from the depth's seed, so a
+  // chest is a real detour decision, not a decoration.
+  if (state.features.chests.some((c) => `${c.x},${c.y}` === here)
+      && !state.chestsOpened.has(here)) {
+    state.chestsOpened.add(here);
+    state.stats.chests += 1;
+    state.score += 150;
+    const roll = ['shield', 'boots', 'chrono'][
+      (state.depth + state.stats.chests) % 3];
+    burst(state.player, '#ffd968', 30);
+    floater(state.player, '+150 🧰');
+    sounds.chest();
+    award('treasure', now);
+    if (roll === 'chrono') {
+      state.timerSec = Math.max(0, state.timerSec - 15);
+      floater(state.player, '⏳ −15s', '#c8b8ff');
+      say('🧰 Chrono Charm! The clock rewinds 15 seconds.', now, 3400);
+    } else if (!state.boons.includes(roll)) {
+      state.boons.push(roll);
+      floater(state.player, `${BOONS[roll].icon} ${BOONS[roll].label}`, '#ffe9a8');
+      say(`🧰 ${BOONS[roll].label} — ${BOONS[roll].blurb}!`, now, 3400);
+    } else {
+      state.score += 100;
+      floater(state.player, '+100 bonus', '#ffe9a8');
+      say('🧰 A duplicate boon melts into +100 points.', now, 3200);
+    }
   }
 
   const thornIndex = state.features.thorns.findIndex((t) => `${t.x},${t.y}` === here);
@@ -335,12 +450,18 @@ function arrive(now) {
       const bonus = Math.round(Math.max(100, 700 - Math.floor(state.timerSec) * 2
         - Math.max(0, state.steps - state.par) * 3) * diff.bonusMul);
       state.score += bonus;
+      floater(state.player, `+${bonus} bonus`);
       state.totalTimerSec += state.timerSec;
       state.lastStars = depthStarsEarned();
       state.depthStars[state.depth] = state.lastStars;
+      if (state.depthStats.caught === 0 && state.guards.length > 0) award('ghost', now);
+      if (state.timerSec < 60) award('swift', now);
+      if (state.lastStars === 3) award('full-bloom', now);
       burst(state.player, '#ffd968', 30);
+      confettiBurst(state.depth >= LEVELS.length - 1 ? 220 : 110);
       state.fadeStart = now;
       if (state.depth >= LEVELS.length - 1) {
+        award('heartbreaker', now);
         state.mode = 'victory';
         state.timerSec = state.totalTimerSec;
         if (state.score > state.best) {
@@ -385,14 +506,51 @@ function showHint(now) {
 function moveGuards(now) {
   for (const guard of state.guards) {
     if (guard.path.length < 2) continue;
+    const from = { x: guard.x, y: guard.y };
+    // Alert: stray within three cells and the sentry abandons its patrol
+    // to hunt — one step along the shortest route toward the gardener.
+    const dist = Math.abs(guard.x - state.player.x)
+      + Math.abs(guard.y - state.player.y);
+    const wasAlert = guard.alert;
+    guard.alert = dist <= 3 && state.mode === 'playing';
+    if (guard.alert && !wasAlert) {
+      sounds.alert();
+      floater(guard, '!', '#ff6b5e');
+    }
+    if (guard.alert && dist > 0) {
+      const hunt = findPath(state.maze, guard, state.player);
+      if (hunt && hunt.length > 0) {
+        guard.face = { x: hunt[0].x - guard.x, y: hunt[0].y - guard.y };
+        guard.x = hunt[0].x;
+        guard.y = hunt[0].y;
+        // Rejoin the patrol at the nearest route cell afterwards.
+        let bestIdx = guard.idx;
+        let bestDist = Infinity;
+        guard.path.forEach((cell, i) => {
+          const d = Math.abs(cell.x - guard.x) + Math.abs(cell.y - guard.y);
+          if (d < bestDist) { bestDist = d; bestIdx = i; }
+        });
+        guard.idx = bestIdx;
+        continue;
+      }
+    }
     let next = guard.idx + guard.sign;
     if (next >= guard.path.length || next < 0) {
       guard.sign *= -1;
       next = guard.idx + guard.sign;
     }
-    const from = guard.path[guard.idx];
     guard.idx = next;
     const cell = guard.path[guard.idx];
+    // After a hunt the sentry may be off-route: walk back cell by cell.
+    if (Math.abs(cell.x - from.x) + Math.abs(cell.y - from.y) > 1) {
+      const back = findPath(state.maze, from, cell);
+      if (back && back.length > 0) {
+        guard.face = { x: back[0].x - from.x, y: back[0].y - from.y };
+        guard.x = back[0].x;
+        guard.y = back[0].y;
+        continue;
+      }
+    }
     guard.face = { x: cell.x - from.x, y: cell.y - from.y };
     guard.x = cell.x;
     guard.y = cell.y;
@@ -455,6 +613,18 @@ window.addEventListener('keydown', (event) => {
   } else if (event.code === 'KeyM') {
     setMuted(!isMuted());
     say(isMuted() ? 'Sound off' : 'Sound on', now, 1400);
+  } else if (event.code === 'ShiftLeft' || event.code === 'ShiftRight'
+      || event.code === 'KeyF') {
+    // Dash: a burst of speed with a short cooldown — slip past a sentry
+    // or beat the clock, but the trail gives you away.
+    if (state.mode === 'playing' && now >= state.dashReadyAt) {
+      state.dashUntil = now + 650;
+      state.dashReadyAt = now + 2600;
+      state.stats.dashes += 1;
+      if (state.stats.dashes >= 5) award('dasher', now);
+      burst(state.player, '#bdf3fb', 10);
+      sounds.dash();
+    }
   }
 });
 window.addEventListener('keyup', (event) => held.delete(event.code));
@@ -495,6 +665,7 @@ function stageShot(kind) {
     loadDepth(0);
     state.mode = 'title';
     state.best = 3425;
+    state.bannerUntil = 0;
     return;
   }
   if (kind === 'play') {
@@ -505,30 +676,45 @@ function stageShot(kind) {
     state.hasKey = true;
     collectDew(5);
     stageGuards(0.45);
+    if (state.guards[0]) state.guards[0].alert = true;
+    state.boons = ['shield', 'boots'];
+    for (const chest of state.features.chests) {
+      state.chestsOpened.add(`${chest.x},${chest.y}`);
+      markExplored(chest);
+    }
+    state.stats.chests = state.features.chests.length;
+    state.achievements = new Set(['first-seed', 'treasure', 'dew10']);
+    state.toast = { ...ACHIEVEMENTS[1], born: now - 700 };
+    floater(state.player, '+150 🧰');
+    floater({ x: state.player.x, y: state.player.y - 1 }, '🛡 Aegis Shield', '#ffe9a8');
     state.timerSec = 83;
     state.steps = 96;
-    state.score = 925;
+    state.score = 1425;
     showHint(now);
-    state.score = 925;
-    say('🗝 Brass key in hand — one seed to go…', now, 60000);
+    state.score = 1425;
+    say('🧰 Aegis Shield — one seed to go, sentry alerted!', now, 60000);
+    state.bannerUntil = 0;
     return;
   }
   if (kind === 'deep') {
-    loadDepth(3);
+    loadDepth(4);
     state.mode = 'playing';
     exploreAlongRoute(0.34);
-    collectFirstSeeds(1);
-    collectDew(3);
+    collectFirstSeeds(2);
+    collectDew(4);
     stageGuards(0.6);
+    state.boons = ['shield'];
+    state.achievements = new Set(['first-seed', 'treasure', 'dew10', 'ghost', 'dasher']);
     state.timerSec = 47;
     state.steps = 38;
-    state.score = 2150;
-    state.depthStars = [3, 2, 3];
-    say('Depth 4 — two sentries walk the Heart', now, 60000);
+    state.score = 3150;
+    state.depthStars = [3, 2, 3, 3];
+    say('Depth 5 — three sentries guard the Gearheart', now, 60000);
+    state.bannerUntil = 0;
     return;
   }
   if (kind === 'end') {
-    loadDepth(3);
+    loadDepth(4);
     exploreAlongRoute(0.9);
     collectFirstSeeds(state.features.seeds.length);
     state.hasKey = true;
@@ -537,15 +723,19 @@ function stageShot(kind) {
       px: state.features.exit.x, py: state.features.exit.y };
     state.steps = 121;
     state.par = 104;
-    state.score = 4375;
-    state.best = 4375;
+    state.score = 5875;
+    state.best = 5875;
     state.newBest = true;
-    state.timerSec = 214;
-    state.depthStars = [3, 3, 2, 3];
+    state.timerSec = 286;
+    state.depthStars = [3, 3, 2, 3, 3];
     state.lastStars = 3;
-    state.stats = { thorns: 1, hints: 1, caught: 0, dew: 21 };
+    state.stats = { thorns: 1, hints: 1, caught: 0, dew: 27, chests: 6, dashes: 9 };
+    state.achievements = new Set(ACHIEVEMENTS.slice(0, 7).map((a) => a.id));
+    confettiBurst(260);
+    for (const c of state.confetti) { c.y = Math.random() * 680; c.vy = 26; }
     state.mode = 'victory';
   }
+  state.bannerUntil = 0;
 }
 
 function stageGuards(fraction) {
@@ -626,7 +816,15 @@ function frame(now) {
       if (KEY_DIRS[code]) tryStep(KEY_DIRS[code], now);
     }
     if (moveTarget) {
-      const speed = 6.5 * dt;
+      const dashing = now < state.dashUntil;
+      const boots = state.boons.includes('boots') ? 1.45 : 1;
+      const speed = 6.5 * boots * (dashing ? 2.1 : 1) * dt;
+      if (dashing && Math.random() < 0.75) {
+        state.particles.push({
+          x: state.player.px, y: state.player.py, color: '#bdf3fb',
+          life: 0.55, vx: (Math.random() - 0.5) * 0.5, vy: 0.25,
+        });
+      }
       const dx = moveTarget.x - state.player.px;
       const dy = moveTarget.y - state.player.py;
       const dist = Math.hypot(dx, dy);
@@ -646,6 +844,13 @@ function frame(now) {
   state.moving = Boolean(moveTarget);
   for (const p of state.particles) p.life -= dt * 1.4;
   state.particles = state.particles.filter((p) => p.life > 0);
+  state.floaters = state.floaters.filter((f) => now - f.born < 1500);
+  for (const c of state.confetti) {
+    c.x += c.vx * dt + Math.sin(now / 300 + c.angle * 7) * 34 * dt;
+    c.y += c.vy * dt;
+    c.angle += c.spin * dt;
+  }
+  state.confetti = state.confetti.filter((c) => c.y < 760);
 
   render(ctx, state, now);
   requestAnimationFrame(frame);

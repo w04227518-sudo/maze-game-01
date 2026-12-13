@@ -34,13 +34,20 @@ const THEMES = {
     leaf: '#55559c', leafDark: '#303064', leafLight: '#7a7ac4',
     flower: '#e3c8ff', darkness: 0.48,
   },
+  gearheart: {
+    sky: ['#4a1f2b', '#33141f', '#1c0a12'],
+    floor: ['#6b3b47', '#5e333e'], floorDark: ['#40222c', '#371c25'],
+    leaf: '#96683c', leafDark: '#5c3d20', leafLight: '#d9a441',
+    flower: '#ffb7c9', darkness: 0.5,
+  },
 };
 
-// Difficulty buttons on the title card; game.js hit-tests the same rects.
-const TITLE_CARD = { x: 290, y: 96, w: 700, h: 528 };
+// Difficulty buttons on the title poster; game.js hit-tests the same rects.
 export const DIFF_BUTTONS = ['easy', 'normal', 'hard'].map((id, i) => ({
-  id, x: 399 + i * 166, y: TITLE_CARD.y + 352, w: 150, h: 48,
+  id, x: 407 + i * 162, y: 556, w: 146, h: 46,
 }));
+
+const BOON_ICONS = { shield: '🛡', boots: '🥾', chrono: '⏳' };
 
 export function cellGeometry(maze) {
   const size = Math.min(MAZE_RECT.width / maze.cols, MAZE_RECT.height / maze.rows);
@@ -417,9 +424,15 @@ function drawGuard(ctx, guard, geo, now) {
   ctx.fillStyle = eyeGlow;
   ctx.fillRect(eyeX - size * 0.34, eyeY - size * 0.34, size * 0.68, size * 0.68);
   ctx.fillStyle = '#2c2113';
-  ctx.beginPath(); ctx.arc(eyeX, eyeY, size * 0.13, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#ff5040';
-  ctx.beginPath(); ctx.arc(eyeX, eyeY, size * 0.075, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(eyeX, eyeY, size * (guard.alert ? 0.16 : 0.13), 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = guard.alert ? '#ff2e1f' : '#ff5040';
+  ctx.beginPath(); ctx.arc(eyeX, eyeY, size * (guard.alert ? 0.105 : 0.075), 0, Math.PI * 2); ctx.fill();
+  if (guard.alert) {
+    ctx.fillStyle = '#ff6b5e';
+    ctx.font = `700 ${Math.max(14, size * 0.42)}px Georgia, serif`;
+    ctx.textAlign = 'center';
+    ctx.fillText('!', px + size * 0.34, py - size * 0.42 + Math.sin(now / 120) * 2);
+  }
   ctx.fillStyle = '#ffd9d2';
   ctx.beginPath(); ctx.arc(eyeX - size * 0.025, eyeY - size * 0.03, size * 0.028, 0, Math.PI * 2); ctx.fill();
   // Spinning wind-up key on top.
@@ -514,6 +527,64 @@ function drawFeatures(ctx, state, geo, now) {
     ctx.beginPath(); ctx.arc(c.x, c.y, size * 0.14, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#ffb7c9';
     ctx.beginPath(); ctx.arc(c.x, c.y, size * 0.055, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // Treasure chests: brass-banded, glowing at the seams until opened.
+  for (const chest of state.features.chests || []) {
+    const c = cellCenter(geo, chest);
+    const opened = state.chestsOpened.has(`${chest.x},${chest.y}`);
+    const w = size * 0.62;
+    const h = size * 0.48;
+    if (!opened) {
+      const glow = ctx.createRadialGradient(c.x, c.y, 1, c.x, c.y, size * 0.95);
+      const pulse = 0.45 + Math.sin(now / 340 + chest.x) * 0.18;
+      glow.addColorStop(0, `rgba(255,217,104,${pulse.toFixed(3)})`);
+      glow.addColorStop(1, 'rgba(255,217,104,0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(c.x - size, c.y - size, size * 2, size * 2);
+    }
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.beginPath();
+    ctx.ellipse(c.x, c.y + h * 0.55, w * 0.55, size * 0.09, 0, 0, Math.PI * 2);
+    ctx.fill();
+    const wood = ctx.createLinearGradient(c.x, c.y - h / 2, c.x, c.y + h / 2);
+    wood.addColorStop(0, opened ? '#6b4a2a' : '#8a5a33');
+    wood.addColorStop(1, opened ? '#4a3018' : '#5f3c1e');
+    ctx.fillStyle = wood;
+    roundRect(ctx, c.x - w / 2, c.y - h * 0.1, w, h * 0.62, 4);
+    ctx.fill();
+    // Domed lid, flipped open once looted.
+    ctx.save();
+    ctx.translate(c.x - w / 2, c.y - h * 0.1);
+    if (opened) ctx.rotate(-0.9);
+    ctx.fillStyle = opened ? '#7a5636' : '#a06a3a';
+    ctx.beginPath();
+    ctx.arc(w / 2, 0, w / 2, Math.PI, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+    if (opened) {
+      ctx.fillStyle = '#ffd968';
+      ctx.beginPath();
+      ctx.ellipse(c.x, c.y - h * 0.08, w * 0.36, h * 0.14, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.strokeStyle = BRASS;
+    ctx.lineWidth = Math.max(2, size * 0.05);
+    ctx.strokeRect(c.x - w / 2, c.y - h * 0.1, w, h * 0.62);
+    ctx.beginPath();
+    ctx.moveTo(c.x, c.y - h * 0.52);
+    ctx.lineTo(c.x, c.y + h * 0.52);
+    ctx.stroke();
+    ctx.fillStyle = '#f0c75e';
+    roundRect(ctx, c.x - size * 0.07, c.y - h * 0.16, size * 0.14, size * 0.16, 3);
+    ctx.fill();
+    if (!opened) {
+      ctx.fillStyle = '#ffe9a8';
+      ctx.font = `700 ${Math.max(11, size * 0.3)}px Georgia, serif`;
+      ctx.textAlign = 'center';
+      ctx.fillText('✦', c.x + w * 0.42, c.y - h * 0.62 + Math.sin(now / 300) * 2);
+    }
   }
 
   // The brass key.
@@ -624,6 +695,17 @@ function drawPlayer(ctx, state, geo, now) {
   ctx.fillStyle = glow;
   ctx.fillRect(px - size * 2.1, py - size * 2.1, size * 4.2, size * 4.2);
 
+  if (state.boons && state.boons.includes('shield')) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(159,232,255,0.85)';
+    ctx.lineWidth = 2.5;
+    ctx.setLineDash([9, 7]);
+    ctx.lineDashOffset = -now / 40;
+    ctx.beginPath();
+    ctx.arc(px, py, size * 0.58, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
   ctx.save();
   if (now < state.invulnUntil && Math.floor(now / 140) % 2 === 0) ctx.globalAlpha = 0.45;
   ctx.translate(px, py - bob);
@@ -751,8 +833,8 @@ function drawPanel(ctx, state) {
   const starsTotal = state.depthStars.reduce((sum, s) => sum + (s || 0), 0);
   ctx.textAlign = 'left';
   ctx.fillStyle = INK;
-  ctx.font = '700 20px Georgia, serif';
-  ctx.fillText(`Depth ${state.depth + 1} — ${state.level.name}`, x + 20, y + 34);
+  ctx.font = '700 17px Georgia, serif';
+  ctx.fillText(state.level.name, x + 20, y + 34);
   ctx.font = 'italic 14px Georgia, serif';
   ctx.fillStyle = '#b8c9b8';
   ctx.fillText('The map fills in as you explore.', x + 20, y + 56);
@@ -760,6 +842,20 @@ function drawPanel(ctx, state) {
   ctx.fillStyle = '#ffd968';
   ctx.font = '700 17px Georgia, serif';
   ctx.fillText(`★ ${starsTotal}/${state.levelsTotal * 3}`, x + width - 18, y + 56);
+  ctx.textAlign = 'left';
+  // Depth progress pips: cleared depths glow, the Gearheart waits last.
+  for (let i = 0; i < state.levelsTotal; i++) {
+    const px = x + width - 18 - (state.levelsTotal - 1 - i) * 26;
+    ctx.beginPath();
+    ctx.arc(px, y + 30, 9, 0, Math.PI * 2);
+    ctx.fillStyle = i < state.depth ? '#ffd968'
+      : i === state.depth ? '#e87ba3' : 'rgba(243,233,207,0.18)';
+    ctx.fill();
+    ctx.fillStyle = i <= state.depth ? '#2a1c05' : '#9fb8a4';
+    ctx.font = '700 11px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(String(i + 1), px, y + 34);
+  }
   ctx.textAlign = 'left';
 
   // Minimap: only explored cells are inked; the exit star is always marked.
@@ -826,18 +922,27 @@ function drawPanel(ctx, state) {
       : `Gather ${seedsLeft} more sun-seed${seedsLeft === 1 ? '' : 's'}${state.features.key && !state.hasKey ? ' + the brass key' : ''} to unbar the exit.`;
   ctx.fillStyle = '#ffd968';
   ctx.font = '700 16px Georgia, serif';
-  wrapText(ctx, objective, x + 20, mapY + mapH + 56, width - 40, 21);
+  const objectiveEnd = wrapText(ctx, objective, x + 20, mapY + mapH + 56, width - 40, 21);
+
+  const boonText = state.boons && state.boons.length
+    ? state.boons.map((b) => BOON_ICONS[b]).join(' ')
+    : 'none yet — open a chest!';
+  ctx.fillStyle = '#ffe9a8';
+  ctx.font = '700 15px Georgia, serif';
+  ctx.fillText(`Boons: ${boonText}    🏆 ${state.achievements ? state.achievements.size : 0}/8`,
+    x + 20, objectiveEnd + 27);
 
   const legend = [
     ['☀', '#ffd968', 'sun-seed  +250'],
     ...(state.features.key ? [['🗝', '#f0c75e', state.hasKey ? 'brass key  ✓ in hand' : 'brass key  +300']] : []),
+    ['🧰', '#f0c75e', `treasure chest  +150 & a boon (${state.chestsOpened.size}/${(state.features.chests || []).length})`],
     ['💧', '#9fe8ff', `dew drop  +25  (${state.dewCollected.size}/${state.features.dew.length})`],
     ['✸', '#e87ba3', 'thorn patch  +5s'],
     ...(state.features.springs.length ? [['≋', '#57d7e8', 'spring  teleports']] : []),
-    ...(state.guards.length ? [['⚙', '#ff6b5e', 'sentry  caught = +10s']] : []),
+    ...(state.guards.length ? [['⚙', '#ff6b5e', 'sentry  hunts when close!']] : []),
     ['★', '#ffd968', 'exit arch'],
   ];
-  let ly = mapY + mapH + 104;
+  let ly = objectiveEnd + 55;
   for (const [icon, color, text] of legend) {
     ctx.fillStyle = color;
     ctx.font = '700 17px Georgia, serif';
@@ -852,7 +957,7 @@ function drawPanel(ctx, state) {
   ctx.font = '14px Georgia, serif';
   const controls = [
     'Move: WASD / arrows · click a cell to walk',
-    'H hint · P pause · R restart · M mute',
+    'SHIFT dash · H hint · P pause · R restart · M mute',
   ];
   let cy = y + height - 36;
   for (const line of controls) { ctx.fillText(line, x + 20, cy); cy += 21; }
@@ -871,6 +976,7 @@ function wrapText(ctx, text, x, y, maxWidth, lineHeight) {
     } else line = trial;
   }
   if (line) ctx.fillText(line, x, cursorY);
+  return cursorY;
 }
 
 function drawStars(ctx, cx, cy, earned, total, now, state) {
@@ -903,15 +1009,131 @@ function gradeFor(stars, maxStars) {
   return 'D';
 }
 
+// The title poster: a full-bleed illustrated scene — giant sun-seed,
+// turning gear rings, hedge hills, the gardener and a sentry face to
+// face — so the first frame already tells the story.
+function drawTitlePoster(ctx, state, now) {
+  const sky = ctx.createLinearGradient(0, 0, 0, VIEW.height);
+  sky.addColorStop(0, '#1a4a52');
+  sky.addColorStop(0.45, '#123a3e');
+  sky.addColorStop(0.78, '#2e2138');
+  sky.addColorStop(1, '#17102a');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, VIEW.width, VIEW.height);
+  drawGear(ctx, 128, 118, 128, now / 14000, 'rgba(217,164,65,0.20)', 16);
+  drawGear(ctx, 1158, 108, 104, -now / 11000, 'rgba(217,164,65,0.18)', 14);
+  drawGear(ctx, 640, 196, 168, now / 26000, 'rgba(217,164,65,0.13)', 18);
+  drawGear(ctx, 1080, 640, 84, now / 9000, 'rgba(217,164,65,0.14)', 11);
+  drawGear(ctx, 196, 656, 72, -now / 10000, 'rgba(217,164,65,0.14)', 10);
+  // Hedge hills along the bottom, leaf-blobbed and flower-dotted.
+  for (const [baseY, color, light] of [
+    [640, '#1c4a36', '#2e6b4f'], [682, '#14382a', '#1c4a36'],
+  ]) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(0, VIEW.height);
+    for (let x = 0; x <= VIEW.width; x += 40) {
+      ctx.lineTo(x, baseY + Math.sin(x / 150 + baseY) * 26);
+    }
+    ctx.lineTo(VIEW.width, VIEW.height);
+    ctx.closePath();
+    ctx.fill();
+    for (let i = 0; i < 90; i++) {
+      const bx = hash(i, baseY, 4) * VIEW.width;
+      const by = baseY + Math.sin(bx / 150 + baseY) * 26 + hash(i, baseY, 8) * 46;
+      ctx.fillStyle = hash(i, baseY, 9) > 0.82 ? '#ffb7c9' : light;
+      ctx.beginPath();
+      ctx.arc(bx, by, 3 + hash(i, baseY, 12) * 7, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  // Fireflies.
+  for (let i = 0; i < 46; i++) {
+    const x = hash(i, 21, 3) * VIEW.width + Math.sin(now / 1500 + i * 1.9) * 24;
+    const y = hash(i, 29, 5) * 560 + Math.cos(now / 1900 + i * 2.1) * 16;
+    ctx.fillStyle = `rgba(255,233,168,${(0.3 + 0.5 * Math.abs(Math.sin(now / 650 + i))).toFixed(3)})`;
+    ctx.beginPath(); ctx.arc(x, y, 1.8 + hash(i, 3, 9) * 2, 0, Math.PI * 2); ctx.fill();
+  }
+  drawSunSeed(ctx, 640, 148, 52, now);
+  // The gardener and a sentry, face to face at poster scale.
+  const fake = { ...state, moving: true, invulnUntil: 0, boons: ['shield'],
+    player: { x: 0, y: 0, px: 0, py: 0, face: { x: 1, y: 0 } } };
+  drawPlayer(ctx, fake, { size: 156, originX: 118, originY: 398 }, now);
+  drawGuard(ctx, { x: 0, y: 0, px: 0, py: 0, face: { x: -1, y: 0 }, phase: 0.4, alert: true },
+    { size: 156, originX: 1006, originY: 398 }, now);
+
+  ctx.textAlign = 'center';
+  const titleGrad = ctx.createLinearGradient(0, 196, 0, 386);
+  titleGrad.addColorStop(0, '#fff3c4');
+  titleGrad.addColorStop(0.55, '#ffd968');
+  titleGrad.addColorStop(1, '#d98a1c');
+  ctx.font = '700 104px Georgia, serif';
+  ctx.strokeStyle = 'rgba(42,28,5,0.9)';
+  ctx.lineWidth = 12;
+  ctx.shadowColor = 'rgba(255,190,60,0.45)';
+  ctx.shadowBlur = 34;
+  ctx.strokeText('BRASSROOT', 640, 292);
+  ctx.fillStyle = titleGrad;
+  ctx.fillText('BRASSROOT', 640, 292);
+  ctx.strokeText('LABYRINTH', 640, 392);
+  ctx.fillText('LABYRINTH', 640, 392);
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = INK;
+  ctx.font = 'italic 23px Georgia, serif';
+  ctx.fillText('A clockwork garden maze — five depths to the Gearheart', 640, 436);
+
+  const chips = ['☀ sun-seeds', '🗝 brass key', '🧰 chest boons', '⚙ hunting sentries', '🏆 8 achievements'];
+  ctx.font = '700 16px Georgia, serif';
+  const widths = chips.map((c) => ctx.measureText(c).width + 34);
+  let chipX = 640 - (widths.reduce((a, b) => a + b, 0) + (chips.length - 1) * 10) / 2;
+  chips.forEach((chip, i) => {
+    roundRect(ctx, chipX, 458, widths[i], 36, 18);
+    ctx.fillStyle = 'rgba(9,34,38,0.88)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(217,164,65,0.75)';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    ctx.fillStyle = '#ffe9a8';
+    ctx.fillText(chip, chipX + widths[i] / 2, 482);
+    chipX += widths[i] + 10;
+  });
+
+  ctx.fillStyle = '#cfe0cb';
+  ctx.font = '17px Georgia, serif';
+  ctx.fillText('Gather every seed, crack chests for boons, dash past the sentries — earn ★★★ per depth!',
+    640, 528);
+  for (const button of DIFF_BUTTONS) {
+    const selected = state.difficulty === button.id;
+    roundRect(ctx, button.x, button.y, button.w, button.h, 23);
+    ctx.fillStyle = selected ? BRASS : 'rgba(10,34,38,0.92)';
+    ctx.fill();
+    ctx.strokeStyle = BRASS;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = selected ? '#2a1c05' : INK;
+    ctx.font = '700 19px Georgia, serif';
+    ctx.fillText(button.id[0].toUpperCase() + button.id.slice(1),
+      button.x + button.w / 2, button.y + 30);
+  }
+  if (state.best > 0) {
+    ctx.fillStyle = '#ffd968';
+    ctx.font = '700 16px Georgia, serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(`★ Best score  ${state.best}`, 36, 690);
+    ctx.textAlign = 'center';
+  }
+  drawButton(ctx, '▶  Press ENTER or click to begin', 622);
+}
+
 function drawOverlay(ctx, state, now) {
   if (state.mode === 'playing') return;
+  if (state.mode === 'title') { drawTitlePoster(ctx, state, now); return; }
   ctx.fillStyle = 'rgba(4,16,18,0.58)';
   ctx.fillRect(0, 0, VIEW.width, VIEW.height);
-  const isTitle = state.mode === 'title';
-  const w = isTitle ? TITLE_CARD.w : 640;
-  const h = isTitle ? TITLE_CARD.h : 420;
+  const w = 680;
+  const h = state.mode === 'victory' ? 470 : 420;
   const x = (VIEW.width - w) / 2;
-  const y = isTitle ? TITLE_CARD.y : (VIEW.height - h) / 2;
+  const y = (VIEW.height - h) / 2;
   roundRect(ctx, x, y, w, h, 22);
   const cardGrad = ctx.createLinearGradient(x, y, x, y + h);
   cardGrad.addColorStop(0, 'rgba(13,46,50,0.97)');
@@ -925,49 +1147,7 @@ function drawOverlay(ctx, state, now) {
   drawGear(ctx, x + w - 46, y + 46, 26, -now / 6000, 'rgba(217,164,65,0.5)', 5);
   ctx.textAlign = 'center';
 
-  if (isTitle) {
-    drawSunSeed(ctx, VIEW.width / 2, y + 66, 26, now);
-    const titleGrad = ctx.createLinearGradient(x, y + 90, x, y + 150);
-    titleGrad.addColorStop(0, '#ffe9a8');
-    titleGrad.addColorStop(1, '#e8a51c');
-    ctx.fillStyle = titleGrad;
-    ctx.font = '700 56px Georgia, serif';
-    ctx.fillText('Brassroot Labyrinth', VIEW.width / 2, y + 148);
-    ctx.fillStyle = INK;
-    ctx.font = 'italic 20px Georgia, serif';
-    ctx.fillText('A clockwork garden maze in four depths', VIEW.width / 2, y + 182);
-    ctx.font = '18px Georgia, serif';
-    const lines = [
-      'Gather every ☀ sun-seed and the brass key to unbar the exit,',
-      'sip 💧 dew for bonus points, and mind the ⚙ sentries on patrol —',
-      'caught means back to the start. Earn up to ★★★ per depth!',
-      'WASD / arrows to move · click a cell to walk there · H for a hint',
-    ];
-    lines.forEach((line, i) => ctx.fillText(line, VIEW.width / 2, y + 222 + i * 28));
-
-    ctx.fillStyle = '#9fb8a4';
-    ctx.font = '700 14px Georgia, serif';
-    ctx.fillText('D I F F I C U L T Y   (keys 1 · 2 · 3)', VIEW.width / 2, y + 342);
-    for (const button of DIFF_BUTTONS) {
-      const selected = state.difficulty === button.id;
-      roundRect(ctx, button.x, button.y, button.w, button.h, 24);
-      ctx.fillStyle = selected ? BRASS : 'rgba(10,34,38,0.9)';
-      ctx.fill();
-      ctx.strokeStyle = BRASS;
-      ctx.lineWidth = 2;
-      ctx.stroke();
-      ctx.fillStyle = selected ? '#2a1c05' : INK;
-      ctx.font = '700 20px Georgia, serif';
-      const label = button.id[0].toUpperCase() + button.id.slice(1);
-      ctx.fillText(label, button.x + button.w / 2, button.y + 32);
-    }
-    if (state.best > 0) {
-      ctx.fillStyle = '#ffd968';
-      ctx.font = '700 17px Georgia, serif';
-      ctx.fillText(`Best score  ${state.best}`, VIEW.width / 2, y + 436);
-    }
-    drawButton(ctx, '▶  Press ENTER or click to begin', y + h - 72);
-  } else if (state.mode === 'paused') {
+  if (state.mode === 'paused') {
     ctx.fillStyle = INK;
     ctx.font = '700 44px Georgia, serif';
     ctx.fillText('Paused', VIEW.width / 2, y + 110);
@@ -989,26 +1169,65 @@ function drawOverlay(ctx, state, now) {
     const maxStars = state.levelsTotal * 3;
     ctx.fillStyle = '#ffd968';
     ctx.font = '700 46px Georgia, serif';
-    ctx.fillText('You escaped the garden!', VIEW.width / 2, y + 80);
-    drawStars(ctx, VIEW.width / 2 - 60, y + 132, Math.round(starsTotal / state.levelsTotal), 3, now, state);
-    // Grade medallion.
-    const gx = VIEW.width / 2 + 150;
-    const gy = y + 132;
-    ctx.beginPath(); ctx.arc(gx, gy, 40, 0, Math.PI * 2);
-    ctx.fillStyle = BRASS;
+    ctx.fillText('You escaped the garden!', VIEW.width / 2, y + 72);
+    drawStars(ctx, VIEW.width / 2 - 70, y + 140, Math.round(starsTotal / state.levelsTotal), 3, now, state);
+    // Grade medallion with sun rays.
+    const gx = VIEW.width / 2 + 165;
+    const gy = y + 140;
+    ctx.save();
+    ctx.translate(gx, gy);
+    ctx.rotate(now / 5000);
+    ctx.fillStyle = 'rgba(255,217,104,0.5)';
+    for (let i = 0; i < 12; i++) {
+      ctx.rotate(Math.PI / 6);
+      ctx.beginPath();
+      ctx.moveTo(0, -66);
+      ctx.lineTo(9, -44);
+      ctx.lineTo(-9, -44);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+    const medal = ctx.createRadialGradient(gx - 14, gy - 16, 4, gx, gy, 50);
+    medal.addColorStop(0, '#ffe9a8');
+    medal.addColorStop(1, '#c98f2a');
+    ctx.beginPath(); ctx.arc(gx, gy, 48, 0, Math.PI * 2);
+    ctx.fillStyle = medal;
     ctx.fill();
     ctx.strokeStyle = '#fff3c4';
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 3.5;
     ctx.stroke();
     ctx.fillStyle = '#2a1c05';
-    ctx.font = '700 46px Georgia, serif';
-    ctx.fillText(gradeFor(starsTotal, maxStars), gx, gy + 16);
+    ctx.font = '700 56px Georgia, serif';
+    ctx.fillText(gradeFor(starsTotal, maxStars), gx, gy + 20);
     ctx.fillStyle = '#ffd968';
     ctx.font = '700 19px Georgia, serif';
     ctx.fillText(`★ ${starsTotal} / ${maxStars} stars${state.newBest ? '   ·   NEW BEST!' : ''}`,
-      VIEW.width / 2, y + 196);
-    drawRunStats(ctx, state, y + 232);
-    drawButton(ctx, '▶  ENTER — play again   (T for title)', y + h - 78);
+      VIEW.width / 2, y + 202);
+    drawRunStats(ctx, state, y + 236);
+    // Achievement wall: earned icons glow, the rest stay silhouetted.
+    const all = ['☀', '🧰', '💧', '👻', '⚡', '💨', '🌻', '⚙'];
+    const ids = ['first-seed', 'treasure', 'dew10', 'ghost', 'swift', 'dasher', 'full-bloom', 'heartbreaker'];
+    ctx.font = '700 14px Georgia, serif';
+    ctx.fillStyle = '#9fb8a4';
+    ctx.fillText(`ACHIEVEMENTS  ${state.achievements ? state.achievements.size : 0} / 8`,
+      VIEW.width / 2, y + 348);
+    ids.forEach((id, i) => {
+      const ax = VIEW.width / 2 + (i - 3.5) * 56;
+      const earned = state.achievements && state.achievements.has(id);
+      ctx.beginPath(); ctx.arc(ax, y + 378, 23, 0, Math.PI * 2);
+      ctx.fillStyle = earned ? 'rgba(217,164,65,0.3)' : 'rgba(243,233,207,0.07)';
+      ctx.fill();
+      ctx.strokeStyle = earned ? BRASS : 'rgba(243,233,207,0.25)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.save();
+      if (!earned) ctx.globalAlpha = 0.3;
+      ctx.font = '22px Georgia, serif';
+      ctx.fillText(all[i], ax, y + 386);
+      ctx.restore();
+    });
+    drawButton(ctx, '▶  ENTER — play again   (T for title)', y + h - 62);
   }
 }
 
@@ -1017,7 +1236,7 @@ function drawRunStats(ctx, state, topY) {
   ctx.font = '20px Georgia, serif';
   const rows = [
     `Time  ${formatTime(state.timerSec)}      Steps  ${state.steps} (par ${state.par})`,
-    `💧 Dew ${state.stats.dew}      ✸ Thorns ${state.stats.thorns}      ⚙ Caught ${state.stats.caught}`,
+    `💧 Dew ${state.stats.dew}   🧰 Chests ${state.stats.chests || 0}   💨 Dashes ${state.stats.dashes || 0}   ⚙ Caught ${state.stats.caught}`,
     `Score  ${state.score}${state.best ? `      Best  ${state.best}` : ''}`,
   ];
   rows.forEach((row, i) => ctx.fillText(row, VIEW.width / 2, topY + i * 34));
@@ -1036,6 +1255,88 @@ function drawButton(ctx, text, y) {
   ctx.font = '700 20px Georgia, serif';
   ctx.textAlign = 'center';
   ctx.fillText(text, VIEW.width / 2, y + 34);
+}
+
+function drawFloaters(ctx, state, geo, now) {
+  for (const f of state.floaters || []) {
+    const age = (now - f.born) / 1500;
+    if (age < 0 || age > 1) continue;
+    const c = cellCenter(geo, f);
+    ctx.save();
+    ctx.globalAlpha = age < 0.15 ? age / 0.15 : 1 - Math.max(0, age - 0.6) / 0.4;
+    ctx.font = `700 ${Math.max(15, geo.size * 0.42)}px Georgia, serif`;
+    ctx.textAlign = 'center';
+    ctx.strokeStyle = 'rgba(6,24,27,0.85)';
+    ctx.lineWidth = 4;
+    const y = c.y - geo.size * 0.55 - age * 46;
+    ctx.strokeText(f.text, c.x, y);
+    ctx.fillStyle = f.color;
+    ctx.fillText(f.text, c.x, y);
+    ctx.restore();
+  }
+}
+
+function drawBanner(ctx, state, now) {
+  if (state.mode !== 'playing' || now > state.bannerUntil) return;
+  const remain = state.bannerUntil - now;
+  const alpha = Math.min(1, remain / 500, (1900 - remain) / 250 + 0.2);
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+  ctx.textAlign = 'center';
+  ctx.font = '700 21px Georgia, serif';
+  ctx.fillStyle = '#ffd968';
+  ctx.fillText(`— D E P T H   ${state.depth + 1}   O F   ${state.levelsTotal} —`,
+    MAZE_RECT.x + MAZE_RECT.width / 2, 300);
+  ctx.font = '700 58px Georgia, serif';
+  ctx.strokeStyle = 'rgba(6,24,27,0.8)';
+  ctx.lineWidth = 8;
+  ctx.strokeText(state.level.name, MAZE_RECT.x + MAZE_RECT.width / 2, 362);
+  const grad = ctx.createLinearGradient(0, 312, 0, 368);
+  grad.addColorStop(0, '#ffe9a8');
+  grad.addColorStop(1, '#e8a51c');
+  ctx.fillStyle = grad;
+  ctx.fillText(state.level.name, MAZE_RECT.x + MAZE_RECT.width / 2, 362);
+  ctx.restore();
+}
+
+function drawToast(ctx, state, now) {
+  if (!state.toast) return;
+  const age = now - state.toast.born;
+  if (age > 4200) return;
+  const slide = Math.min(1, age / 320);
+  const fade = age > 3700 ? 1 - (age - 3700) / 500 : 1;
+  const w = 330;
+  const x = 24 - (1 - slide) * (w + 40);
+  const y = VIEW.height - 92;
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, fade);
+  roundRect(ctx, x, y, w, 66, 14);
+  ctx.fillStyle = 'rgba(9,34,38,0.95)';
+  ctx.fill();
+  ctx.strokeStyle = BRASS;
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+  ctx.font = '30px Georgia, serif';
+  ctx.textAlign = 'left';
+  ctx.fillText(state.toast.icon, x + 16, y + 44);
+  ctx.fillStyle = '#ffd968';
+  ctx.font = '700 13px Georgia, serif';
+  ctx.fillText('ACHIEVEMENT UNLOCKED', x + 62, y + 24);
+  ctx.fillStyle = INK;
+  ctx.font = '700 20px Georgia, serif';
+  ctx.fillText(state.toast.name, x + 62, y + 50);
+  ctx.restore();
+}
+
+function drawConfetti(ctx, state) {
+  for (const c of state.confetti || []) {
+    ctx.save();
+    ctx.translate(c.x, c.y);
+    ctx.rotate(c.angle);
+    ctx.fillStyle = c.color;
+    ctx.fillRect(-c.size / 2, -c.size / 4, c.size, c.size / 2);
+    ctx.restore();
+  }
 }
 
 function drawMessage(ctx, state, now) {
@@ -1085,11 +1386,14 @@ export function render(ctx, state, now) {
   drawPlayer(ctx, state, geo, now);
   drawParticles(ctx, state, geo);
   drawDarkness(ctx, state, geo, now);
+  drawFloaters(ctx, state, geo, now);
   ctx.restore();
   ctx.restore();
 
   drawPanel(ctx, state);
   drawMessage(ctx, state, now);
+  drawBanner(ctx, state, now);
+  drawToast(ctx, state, now);
 
   if (now < state.flashUntil) {
     const alpha = (state.flashUntil - now) / 380 * 0.32;
@@ -1101,6 +1405,7 @@ export function render(ctx, state, now) {
   }
 
   drawOverlay(ctx, state, now);
+  drawConfetti(ctx, state);
 
   // Soft fade whenever a depth loads or clears.
   const fadeElapsed = now - state.fadeStart;

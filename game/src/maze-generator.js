@@ -112,6 +112,9 @@ export function placeFeatures(maze, counts) {
   const seeds = take([...deadEnds, ...rest], counts.seeds);
   // The brass key hides in a dead end too: the exit needs seeds AND key.
   const key = counts.key ? (take([...deadEnds, ...rest], 1)[0] || null) : null;
+  // Treasure chests reward the other dead ends: +150 and a random boon
+  // (aegis shield, swift boots or a chrono charm) when opened.
+  const chests = take([...deadEnds, ...rest], counts.chests || 0);
   const thorns = take(rest, counts.thorns);
   // Dew drops reward wandering off the shortest route (+25 each).
   const dew = take(rest, counts.dew || 0);
@@ -160,5 +163,5 @@ export function placeFeatures(maze, counts) {
       to: { x: partner.x, y: partner.y },
     });
   }
-  return { start, exit, seeds, thorns, springs, key, dew, guards };
+  return { start, exit, seeds, thorns, springs, key, dew, guards, chests };
 }

@@ -4,25 +4,29 @@
 [![rank](https://make.fun/badge/best-maze-game-20261212-1200/w04227518-sudo/maze-game-01/rank.svg)](https://make.fun/bounty/best-maze-game-20261212-1200/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-maze-game-20261212-1200)
 [![reward](https://make.fun/badge/best-maze-game-20261212-1200/w04227518-sudo/maze-game-01/reward.svg)](https://make.fun/bounty/best-maze-game-20261212-1200?utm_source=github&utm_medium=readme&utm_campaign=best-maze-game-20261212-1200)
 
-**Brassroot Labyrinth** — a clockwork garden maze in four themed depths
-(dawn hedge rows, dusk gear beds, a misty conservatory, and the brassroot
-heart). Gather every sun-seed hidden in the dead ends — and the brass key,
-where one is buried — to unbar the exit arch. Dodge thorn patches that
-cost five seconds, slip past patrolling clockwork sentries (caught means
-back to the start, +10s), ride springs that fling you across the garden,
-and sip dew drops for bonus points while your map inks itself in as you
-explore. Every depth is timed, counted against par steps, and graded with
-up to three stars; finish all four for an S–D rank and a best score that
-the garden remembers.
+**Brassroot Labyrinth** — a clockwork garden maze in five themed depths
+(dawn hedge rows, dusk gear beds, a misty conservatory, the brassroot
+heart, and the Gearheart itself, watched by three sentries). Gather every
+sun-seed hidden in the dead ends — and the brass key, where one is buried
+— to unbar the exit arch. Crack open treasure chests for boons (an aegis
+shield that blocks one catch, swift boots, a chrono charm that rewinds
+the clock), dash past patrolling clockwork sentries that abandon their
+routes and hunt you when you stray close (caught means back to the start,
++10s), dodge thorn patches, ride springs that fling you across the
+garden, and sip dew drops for bonus points while your map inks itself in
+as you explore. Earn eight achievements, and every depth is timed,
+counted against par steps, and graded with up to three stars; escape all
+five for an S–D rank medallion and a best score that the garden remembers.
 
 ## Play
 
 Open `game/index.html` in a desktop browser — it plays fully offline from
 its own static files, no network request. Pick Easy, Normal or Hard on the
-title card (or keys `1`/`2`/`3`), then move with WASD or the arrow keys,
-or click any cell and the gardener walks the shortest route there.
-`H` shows a firefly hint trail, `P` pauses, `R` restarts the depth,
-`M` mutes the synthesised chimes, `T` returns to the title card.
+title poster (or keys `1`/`2`/`3`), then move with WASD or the arrow
+keys, or click any cell and the gardener walks the shortest route there.
+`SHIFT` (or `F`) dashes, `H` shows a firefly hint trail, `P` pauses,
+`R` restarts the depth, `M` mutes the synthesised chimes, `T` returns to
+the title poster.
 
 ## Hand in
 
