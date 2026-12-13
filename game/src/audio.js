@@ -51,6 +51,13 @@ export const sounds = {
   achievement() { [784, 1047, 1319].forEach((f, i) => tone(f, i * 0.1, 0.36, 'triangle', 0.11)); },
   alert() { tone(988, 0, 0.12, 'square', 0.06); tone(988, 0.16, 0.12, 'square', 0.06); },
   gateOpen() { [392, 523, 659, 784].forEach((f, i) => tone(f, i * 0.09, 0.3)); },
+  portal() {
+    [587, 880, 1175, 880, 587].forEach((f, i) => tone(f, i * 0.06, 0.24, 'sine', 0.09));
+    tone(1760, 0.3, 0.3, 'triangle', 0.08);
+  },
+  combo(level) { tone(659 + level * 110, 0, 0.2, 'triangle', 0.1); },
+  gearGate() { tone(196, 0, 0.14, 'square', 0.05); tone(147, 0.1, 0.18, 'square', 0.05); },
+  daily() { [523, 784, 1047].forEach((f, i) => tone(f, i * 0.09, 0.3, 'triangle', 0.1)); },
   depthClear() { [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.11, 0.35)); },
   victory() { [523, 659, 784, 1047, 784, 1047, 1319].forEach((f, i) => tone(f, i * 0.13, 0.4)); },
 };

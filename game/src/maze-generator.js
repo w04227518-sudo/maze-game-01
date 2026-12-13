@@ -142,6 +142,70 @@ export function placeFeatures(maze, counts) {
     springs.push({ x: cell.x, y: cell.y }, { x: partner.x, y: partner.y });
   }
 
+  // Portal pads come in linked pairs flung far apart. Riding one is a
+  // choice (stand on the pad, press E), never forced, so a pad can sit
+  // anywhere a gardener might want a shortcut — but never on a target.
+  const portals = [];
+  for (const cell of rest) {
+    if (portals.length >= (counts.portals || 0) * 2) break;
+    const cellKey = `${cell.x},${cell.y}`;
+    if (taken.has(cellKey)) continue;
+    const partner = [...rest].reverse().find((other) => {
+      const otherKey = `${other.x},${other.y}`;
+      return !taken.has(otherKey) && otherKey !== cellKey
+        && Math.abs(other.x - cell.x) + Math.abs(other.y - cell.y) > cols * 0.75;
+    });
+    if (!partner) continue;
+    taken.add(cellKey);
+    taken.add(`${partner.x},${partner.y}`);
+    portals.push({ x: cell.x, y: cell.y }, { x: partner.x, y: partner.y });
+  }
+
+  // Gear gates: interior passages that swing shut and open on a clock.
+  // A gate is only fitted to a redundant passage — one whose closing
+  // still leaves every cell reachable — so the garden can never seal
+  // itself shut; a closed gate costs a detour or a wait, never the run.
+  const gearGates = [];
+  const edgeKey = (a, b) => [`${a.x},${a.y}`, `${b.x},${b.y}`].sort().join('|');
+  const candidates = [];
+  for (const cell of maze.cells) {
+    for (const dir of [DIRS[1], DIRS[2]]) { // east + south: each edge once
+      if (cell.walls[dir.wall]) continue;
+      const next = maze.at(cell.x + dir.dx, cell.y + dir.dy);
+      if (!next) continue;
+      const nearStart = Math.abs(cell.x - start.x) + Math.abs(cell.y - start.y) <= 2
+        || Math.abs(next.x - start.x) + Math.abs(next.y - start.y) <= 2;
+      if (!nearStart) candidates.push({ a: cell, b: next });
+    }
+  }
+  candidates.sort(() => rng() - 0.5);
+  for (const { a, b } of candidates) {
+    if (gearGates.length >= (counts.gearGates || 0)) break;
+    const key = edgeKey(a, b);
+    if (gearGates.some((g) => edgeKey({ x: g.ax, y: g.ay }, { x: g.bx, y: g.by }) === key)) continue;
+    // Redundancy test: with this edge (and every gate already fitted)
+    // treated as shut, the whole maze must stay one connected garden.
+    const shut = new Set(gearGates.map((g) => edgeKey(
+      { x: g.ax, y: g.ay }, { x: g.bx, y: g.by })));
+    shut.add(key);
+    const seen = new Set([`${start.x},${start.y}`]);
+    const queue = [maze.at(start.x, start.y)];
+    while (queue.length > 0) {
+      const cell = queue.shift();
+      for (const { cell: next } of openNeighbours(maze, cell)) {
+        const nextKey = `${next.x},${next.y}`;
+        if (seen.has(nextKey) || shut.has(edgeKey(cell, next))) continue;
+        seen.add(nextKey);
+        queue.push(next);
+      }
+    }
+    if (seen.size !== cols * rows) continue;
+    gearGates.push({
+      ax: a.x, ay: a.y, bx: b.x, by: b.y,
+      phase: gearGates.length % 2,
+    });
+  }
+
   // Clockwork sentries patrol between two posts flung far apart; the game
   // walks them along the shortest route and back. Posts stay clear of the
   // start corner so a fresh gardener is never ambushed on arrival.
@@ -163,5 +227,5 @@ export function placeFeatures(maze, counts) {
       to: { x: partner.x, y: partner.y },
     });
   }
-  return { start, exit, seeds, thorns, springs, key, dew, guards, chests };
+  return { start, exit, seeds, thorns, springs, key, dew, guards, chests, portals, gearGates };
 }
